@@ -1,0 +1,15 @@
+# Compiled binaries
+*.exe
+*.o
+*.out
+rbtree
+rbtree.exe
+a.out
+
+# IDE (for C++ projects)
+.vscode/
+.idea/
+
+# OS
+Thumbs.db
+.DS_Store
