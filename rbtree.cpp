@@ -1,69 +1,54 @@
+#include "rbtree.h"
+
 #include <iostream>
-#include <fstream>
-#include <string>
 #include <stack>
-#include <vector>
-#include <cstring>
 
-using namespace std;
+// ---------------------------------------------------------------------------
+// Construction / destruction
+// ---------------------------------------------------------------------------
 
-enum Color
+RBTree::RBTree() : dfs_time(0)
 {
-    RED,
-    BLACK
-};
+    nil = new RBTNode("__NIL__", BLACK);
+    nil->left = nil->right = nil;
+    nil->parent = nil;
+    root = nil;
+}
 
-struct RBTNode
+void RBTree::clearHelper(RBTNode *node)
 {
-    string name;
-    Color color;
-    RBTNode *left, *right, *parent;
-    int discovery_time;
-    int finish_time;
+    if (node != nullptr && node != nil)
+    {
+        clearHelper(node->left);
+        clearHelper(node->right);
+        delete node;
+    }
+}
 
-    RBTNode(string val) : name(val), color(RED), left(nullptr), right(nullptr),
-                          parent(nullptr), discovery_time(0), finish_time(0) {}
-};
-
-class RBTree
+void RBTree::clear()
 {
-private:
-    RBTNode *root;
-    int dfs_time;
+    clearHelper(root);
+    root = nil;
+}
 
-    void leftRotate(RBTNode *x);
-    void rightRotate(RBTNode *y);
-    void fixInsert(RBTNode *z);
-    void fixDelete(RBTNode *x);
-    void transplant(RBTNode *u, RBTNode *v);
-    RBTNode *minimum(RBTNode *node);
-    void dfsVisit(RBTNode *node);
-    void printTreeHelper(RBTNode *root, string indent, bool last);
+RBTree::~RBTree()
+{
+    clearHelper(root);
+    delete nil;   // free the shared sentinel
+}
 
-public:
-    RBTree() : root(nullptr), dfs_time(0) {}
-    ~RBTree();
-
-    void insert(string key);
-    void remove(string key);
-    RBTNode *search(string key);
-    void dfsTraversal();
-    RBTNode *query(int d, int f);
-    void printTree();
-    void clear();
-
-private:
-    void clearHelper(RBTNode *node);
-};
+// ---------------------------------------------------------------------------
+// Rotations (use sentinel `nil` as the leaf)
+// ---------------------------------------------------------------------------
 
 void RBTree::leftRotate(RBTNode *x)
 {
     RBTNode *y = x->right;
     x->right = y->left;
-    if (y->left)
+    if (y->left != nil)
         y->left->parent = x;
     y->parent = x->parent;
-    if (!x->parent)
+    if (x->parent == nil)
         root = y;
     else if (x == x->parent->left)
         x->parent->left = y;
@@ -77,10 +62,10 @@ void RBTree::rightRotate(RBTNode *y)
 {
     RBTNode *x = y->left;
     y->left = x->right;
-    if (x->right)
+    if (x->right != nil)
         x->right->parent = y;
     x->parent = y->parent;
-    if (!y->parent)
+    if (y->parent == nil)
         root = x;
     else if (y == y->parent->right)
         y->parent->right = x;
@@ -90,14 +75,18 @@ void RBTree::rightRotate(RBTNode *y)
     y->parent = x;
 }
 
+// ---------------------------------------------------------------------------
+// Insert
+// ---------------------------------------------------------------------------
+
 void RBTree::fixInsert(RBTNode *z)
 {
-    while (z != root && z->parent->color == RED)
+    while (z->parent->color == RED)
     {
         if (z->parent == z->parent->parent->left)
         {
             RBTNode *y = z->parent->parent->right;
-            if (y && y->color == RED)
+            if (y->color == RED)
             {
                 z->parent->color = BLACK;
                 y->color = BLACK;
@@ -119,7 +108,7 @@ void RBTree::fixInsert(RBTNode *z)
         else
         {
             RBTNode *y = z->parent->parent->left;
-            if (y && y->color == RED)
+            if (y->color == RED)
             {
                 z->parent->color = BLACK;
                 y->color = BLACK;
@@ -142,48 +131,58 @@ void RBTree::fixInsert(RBTNode *z)
     root->color = BLACK;
 }
 
-void RBTree::insert(string key)
+void RBTree::insert(std::string key)
 {
-    RBTNode *z = new RBTNode(key);
-    RBTNode *y = nullptr;
+    if (search(key))
+        return; // no duplicates
+
+    RBTNode *z = new RBTNode(key, RED);
+    RBTNode *y = nil;
     RBTNode *x = root;
-    while (x)
+
+    while (x != nil)
     {
         y = x;
         x = (z->name < x->name) ? x->left : x->right;
     }
+
     z->parent = y;
-    if (!y)
+    z->left = z->right = nil;
+    if (y == nil)
         root = z;
     else if (z->name < y->name)
         y->left = z;
     else
         y->right = z;
+
     fixInsert(z);
 }
 
+// ---------------------------------------------------------------------------
+// Delete
+// ---------------------------------------------------------------------------
+
 RBTNode *RBTree::minimum(RBTNode *node)
 {
-    while (node->left)
+    while (node->left != nil)
         node = node->left;
     return node;
 }
 
 void RBTree::transplant(RBTNode *u, RBTNode *v)
 {
-    if (!u->parent)
+    if (u->parent == nil)
         root = v;
     else if (u == u->parent->left)
         u->parent->left = v;
     else
         u->parent->right = v;
-    if (v)
-        v->parent = u->parent;
+    v->parent = u->parent;
 }
 
 void RBTree::fixDelete(RBTNode *x)
 {
-    while (x != root && (!x || x->color == BLACK))
+    while (x != root && x->color == BLACK)
     {
         if (x == x->parent->left)
         {
@@ -195,25 +194,23 @@ void RBTree::fixDelete(RBTNode *x)
                 leftRotate(x->parent);
                 w = x->parent->right;
             }
-            if ((!w->left || w->left->color == BLACK) && (!w->right || w->right->color == BLACK))
+            if (w->left->color == BLACK && w->right->color == BLACK)
             {
                 w->color = RED;
                 x = x->parent;
             }
             else
             {
-                if (!w->right || w->right->color == BLACK)
+                if (w->right->color == BLACK)
                 {
-                    if (w->left)
-                        w->left->color = BLACK;
+                    w->left->color = BLACK;
                     w->color = RED;
                     rightRotate(w);
                     w = x->parent->right;
                 }
                 w->color = x->parent->color;
                 x->parent->color = BLACK;
-                if (w->right)
-                    w->right->color = BLACK;
+                w->right->color = BLACK;
                 leftRotate(x->parent);
                 x = root;
             }
@@ -228,50 +225,50 @@ void RBTree::fixDelete(RBTNode *x)
                 rightRotate(x->parent);
                 w = x->parent->left;
             }
-            if ((!w->left || w->left->color == BLACK) && (!w->right || w->right->color == BLACK))
+            if (w->right->color == BLACK && w->left->color == BLACK)
             {
                 w->color = RED;
                 x = x->parent;
             }
             else
             {
-                if (!w->left || w->left->color == BLACK)
+                if (w->left->color == BLACK)
                 {
-                    if (w->right)
-                        w->right->color = BLACK;
+                    w->right->color = BLACK;
                     w->color = RED;
                     leftRotate(w);
                     w = x->parent->left;
                 }
                 w->color = x->parent->color;
                 x->parent->color = BLACK;
-                if (w->left)
-                    w->left->color = BLACK;
+                w->left->color = BLACK;
                 rightRotate(x->parent);
                 x = root;
             }
         }
     }
-    if (x)
-        x->color = BLACK;
+    x->color = BLACK;
 }
 
-void RBTree::remove(string key)
+void RBTree::remove(std::string key)
 {
     RBTNode *z = search(key);
-    if (!z)
+    if (z == nullptr)
     {
-        cout << "Invalid Operation" << endl;
+        std::cout << "Invalid Operation" << std::endl;
         return;
     }
-    RBTNode *y = z, *x;
+
+    RBTNode *y = z;
+    RBTNode *x;
     Color y_original_color = y->color;
-    if (!z->left)
+
+    if (z->left == nil)
     {
         x = z->right;
         transplant(z, z->right);
     }
-    else if (!z->right)
+    else if (z->right == nil)
     {
         x = z->left;
         transplant(z, z->left);
@@ -283,8 +280,7 @@ void RBTree::remove(string key)
         x = y->right;
         if (y->parent == z)
         {
-            if (x)
-                x->parent = y;
+            x->parent = y;
         }
         else
         {
@@ -297,15 +293,21 @@ void RBTree::remove(string key)
         y->left->parent = y;
         y->color = z->color;
     }
+
     if (y_original_color == BLACK)
         fixDelete(x);
+
     delete z;
 }
 
-RBTNode *RBTree::search(string key)
+// ---------------------------------------------------------------------------
+// Search & traversal
+// ---------------------------------------------------------------------------
+
+RBTNode *RBTree::search(std::string key)
 {
     RBTNode *current = root;
-    while (current)
+    while (current != nil)
     {
         if (key == current->name)
             return current;
@@ -316,7 +318,7 @@ RBTNode *RBTree::search(string key)
 
 void RBTree::dfsVisit(RBTNode *node)
 {
-    if (!node)
+    if (node == nil)
         return;
     node->discovery_time = dfs_time++;
     dfsVisit(node->left);
@@ -328,30 +330,33 @@ void RBTree::dfsTraversal()
 {
     dfs_time = 1;
     dfsVisit(root);
-    stack<RBTNode *> s;
+    std::stack<RBTNode *> s;
     RBTNode *current = root;
-    while (current || !s.empty())
+    while (current != nil || !s.empty())
     {
-        while (current)
+        while (current != nil)
         {
             s.push(current);
             current = current->left;
         }
         current = s.top();
         s.pop();
-        cout << current->name << " (" << (current->color == RED ? "RED" : "BLACK")
-             << ") : d=" << current->discovery_time << ", f=" << current->finish_time << endl;
-        current = current->right;
+        if (current != nil)
+        {
+            std::cout << current->name << " (" << (current->color == RED ? "RED" : "BLACK")
+                      << ") : d=" << current->discovery_time << ", f=" << current->finish_time << std::endl;
+            current = current->right;
+        }
     }
 }
 
 RBTNode *RBTree::query(int d, int f)
 {
-    stack<RBTNode *> s;
+    std::stack<RBTNode *> s;
     RBTNode *current = root;
-    while (current || !s.empty())
+    while (current != nil || !s.empty())
     {
-        while (current)
+        while (current != nil)
         {
             s.push(current);
             current = current->left;
@@ -365,14 +370,14 @@ RBTNode *RBTree::query(int d, int f)
     return nullptr;
 }
 
-void RBTree::printTreeHelper(RBTNode *node, string indent, bool last)
+void RBTree::printTreeHelper(RBTNode *node, std::string indent, bool last)
 {
-    if (node)
+    if (node != nil)
     {
-        cout << indent;
-        cout << (last ? ". " : "| ");
+        std::cout << indent;
+        std::cout << (last ? ". " : "| ");
         indent += (last ? "   " : "|  ");
-        cout << node->name << "(" << (node->color == RED ? "RED" : "BLACK") << ")" << endl;
+        std::cout << node->name << "(" << (node->color == RED ? "RED" : "BLACK") << ")" << std::endl;
         printTreeHelper(node->left, indent, false);
         printTreeHelper(node->right, indent, true);
     }
@@ -383,66 +388,69 @@ void RBTree::printTree()
     printTreeHelper(root, "", true);
 }
 
-void RBTree::clearHelper(RBTNode *node)
+// ---------------------------------------------------------------------------
+// Invariant verification (used by the automated test harness and `verify`)
+// ---------------------------------------------------------------------------
+
+int RBTree::blackHeight(RBTNode *node, bool &ok)
 {
-    if (node)
+    if (node == nil)
+        return 1; // NIL is black
+
+    if (node->color == RED)
     {
-        clearHelper(node->left);
-        clearHelper(node->right);
-        delete node;
+        if (node->left->color == RED || node->right->color == RED)
+            ok = false;
     }
+
+    int leftBH = blackHeight(node->left, ok);
+    int rightBH = blackHeight(node->right, ok);
+
+    if (leftBH != rightBH)
+        ok = false;
+
+    return leftBH + (node->color == BLACK ? 1 : 0);
 }
 
-void RBTree::clear()
+bool RBTree::isBst(RBTNode *node, std::string &minKey, std::string &maxKey)
 {
-    clearHelper(root);
-    root = nullptr;
+    if (node == nil)
+        return true;
+
+    std::string lmin, lmax, rmin, rmax;
+    if (!isBst(node->left, lmin, lmax))
+        return false;
+    if (!isBst(node->right, rmin, rmax))
+        return false;
+
+    if (node->left != nil && !(lmax < node->name))
+        return false;
+    if (node->right != nil && !(node->name < rmin))
+        return false;
+
+    minKey = (node->left != nil) ? lmin : node->name;
+    maxKey = (node->right != nil) ? rmax : node->name;
+    return true;
 }
 
-RBTree::~RBTree()
+bool RBTree::verifyInvariants()
 {
-    clear();
-}
+    if (root == nil)
+        return true;
 
-int main()
-{
-    RBTree tree;
-    ifstream infile("input.txt");
-    if (!infile.is_open())
-    {
-        cerr << "Error: Could not open the file!" << endl;
-        return 1;
-    }
-    string command;
-    while (getline(infile, command))
-    {
-        command.erase(0, command.find_first_not_of(" \t"));
-        command.erase(command.find_last_not_of(" \t") + 1);
-        if (command.empty())
-            continue;
-        if (command.substr(0, 6) == "insert")
-        {
-            string key = command.substr(7);
-            tree.insert(key);
-            cout << "Inserted: " << key << endl;
-        }
-        else if (command.substr(0, 6) == "remove")
-        {
-            string key = command.substr(7);
-            tree.remove(key);
-            cout << "Removed: " << key << endl;
-        }
-        else if (command == "dfs")
-        {
-            tree.dfsTraversal();
-        }
-        else
-        {
-            cout << "Unknown command: " << command << endl;
-        }
-    }
-    cout << "Press Enter to exit..." << endl;
-    cin.get();
-    infile.close();
-    return 0;
+    bool ok = true;
+
+    // 0. Root must be black.
+    if (root->color != BLACK)
+        ok = false;
+
+    // 1. BST ordering.
+    std::string mn, mx;
+    if (!isBst(root, mn, mx))
+        ok = false;
+
+    // 2. No red-to-red edge; uniform black height.
+    blackHeight(root, ok);
+
+    return ok;
 }

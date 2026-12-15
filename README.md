@@ -23,6 +23,7 @@ block for algorithms such as topological sort and cycle detection.
 | `insert <key>`  | Insert a key into the tree, then rebalance to preserve Red-Black properties. |
 | `remove <key>`  | Delete a key, handling the complex fix-up cases (including root deletion). |
 | `dfs`           | Traverse the tree and print each node with its `(d=..., f=...)` timestamps and color. |
+| `verify`        | Run all invariant checks and print whether the tree is valid. |
 
 ---
 
@@ -30,21 +31,44 @@ block for algorithms such as topological sort and cycle detection.
 
 ```
 Red-Black-Tree-with-DFS-Timestamps/
-├── rbtree.cpp     # Full implementation (single file)
-├── input.txt      # Example command sequence
-└── README.md
+├── rbtree.h        # Class declaration (+ RB-invariant verification API)
+├── rbtree.cpp      # Implementation (library, no main)
+├── main.cpp        # CLI application (reads input.txt from args)
+├── Makefile        # Build / run / test targets
+├── input.txt       # Example command sequence
+└── tests/
+    └── test_rbtree.cpp  # Automated invariant test harness
 ```
 
 ---
 
 ## How to Compile and Run
 
+### With Make (recommended)
+
 ```bash
-g++ rbtree.cpp -o rbtree    # compiles with no warnings under -Wall
-./rbtree input.txt           # input.txt must be beside the executable
+make            # builds ./rbtree (runs with no warnings under -Wall -Wextra)
+make run        # builds and runs with input.txt
+make test       # builds and runs the automated invariant test harness
+make clean      # removes build artifacts
 ```
 
-> On Windows, the output binary can be `rbtree.exe`.
+### Manually
+
+```bash
+g++ -std=c++17 -O2 -Wall main.cpp rbtree.cpp -o rbtree
+./rbtree input.txt           # or: ./rbtree <any-file>
+```
+
+### Run the automated tests
+
+```bash
+# Without make:
+g++ -std=c++17 -O2 -Wall tests/test_rbtree.cpp rbtree.cpp -o test
+./test                        # prints "ALL RB-TREE TESTS PASSED", exit code 0
+```
+
+> On Windows, binaries get `.exe` (e.g. `rbtree.exe`).
 
 ### Sample `input.txt`
 
@@ -75,18 +99,19 @@ Removed: 50
 
 ---
 
-## Known Limitations
-
-- Malformed `input.txt` commands are not handled gracefully — input must follow
-  the exact format.
-- `Query` only supports discovery and finish time; other node attributes are not
-  exposed.
-- Edge cases in balancing (e.g. removing a root with a red sibling child) may
-  appear complex but still rebalance correctly.
-
----
-
 ## Notes
 
 - Written with `g++` (GCC/MinGW) on the C++17 standard.
-- The `.exe` output is not committed — rebuild with `g++`.
+- The `.exe` output is not committed — rebuild with `make`.
+- Automated testing: `tests/test_rbtree.cpp` inserts and removes 40+ keys
+  (and an interleaved stress sequence), verifying **all Red-Black invariants
+  after every single mutation**. Run it with `make test`.
+- The core is split into `rbtree.h` + `rbtree.cpp` so the tree is reusable and
+  independently testable (the CLI lives in `main.cpp`).
+
+## Known Limitations
+
+- Malformed `input.txt` lines are ignored (the parser only trims whitespace and
+  matches `insert`/`remove`/`dfs`/`verify` prefixes).
+- `query` only supports exact discovery/finish time lookups.
+- Duplicate `insert` operations are ignored (the tree acts as a key set).
